@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Email capture to case: eComms target design</title>
+<meta name="claude:search" content="An architecture page for a regulated email capture, archive, surveillance and case management platform. It shows the target data flow from Exchange Online journaling through SMTP, WORM object storage, Kafka, MongoDB, Elasticsearch and Postgres, with a sample payload at every step, a deployment diagram, sizing, trade-offs and open decisions. Reads like a design review document or data flow diagram.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e7ecee);--mut:light-dark(#4f5660,#a3afb4);--rule:light-dark(#d9dde1,#26363a);--teal:light-dark(#0b5d63,#5fc3c9);--panel:light-dark(#f2f6f6,#13201f);--code:light-dark(#f6f7f8,#101b1c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}html{scroll-padding-top:72px}
+main,header .in,nav .in{max-width:1240px;margin:0 auto;padding:0 20px}
+h1,h2{font-family:"Libre Caslon Text",Georgia,serif;font-weight:400;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,5vw,50px)}h2{font-size:clamp(26px,3.4vw,36px);margin:56px 0 12px}
+h3{font-size:17px;margin:0 0 4px;font-weight:600}
+p{max-width:70ch}
+header{border-bottom:1px solid var(--rule);padding:28px 0 8px}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:40px;align-items:start;padding-top:24px}
+.lead{font-size:18px}.small{color:var(--mut);font-size:13px}
+.hero ul{padding-left:20px}.hero li{margin:6px 0}
+nav{border-bottom:1px solid var(--rule);background:var(--bg)}
+nav .in{display:flex;gap:18px;overflow-x:auto;padding-top:10px;padding-bottom:10px;font-size:14px}
+nav a{color:var(--teal);text-decoration:none;white-space:nowrap;flex:none}nav a:hover{text-decoration:underline}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:5}}
+figure{margin:0}figcaption{color:var(--mut);font-size:13px;margin-top:8px}
+svg{width:100%;height:auto;display:block;color:var(--ink)}
+svg .bx{fill:var(--bg);stroke:currentColor;stroke-width:1.2}svg .bx.hot{stroke:var(--teal);stroke-width:2;fill:var(--panel)}
+svg .bt{font:600 13px Inter,sans-serif;fill:currentColor}svg .bs{font:11px Inter,sans-serif;fill:var(--mut)}
+svg .ln{stroke:currentColor;stroke-width:1.2}svg .ln.hot{stroke:var(--teal);stroke-width:1.8}svg .hotfill{fill:var(--teal)}
+svg .lb{font:11px Inter,sans-serif;fill:var(--mut)}svg .zone{fill:var(--panel);stroke:var(--rule)}svg .zt{font:600 12px Inter,sans-serif;fill:var(--teal)}
+.comp{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:0 32px}
+.comp li{display:flex;gap:14px;padding:16px 0;border-top:1px solid var(--rule)}
+.comp p{margin:4px 0;font-size:15px}.comp .why{color:var(--mut)}
+.n,.sn{flex:none;width:30px;height:30px;border-radius:50%;background:var(--teal);color:var(--bg);font:600 14px Inter;display:grid;place-items:center}
+.stage{display:flex;gap:16px;padding:22px 0;border-top:1px solid var(--rule)}
+.sb{flex:1}.sb p{margin:4px 0 8px}.chg{color:var(--teal);font-weight:500}
+.code{background:var(--code);border:1px solid var(--rule);border-radius:6px;margin-top:10px}
+.ch{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 10px;border-bottom:1px solid var(--rule);font-size:13px;color:var(--mut)}
+.cp{font:500 13px Inter;color:var(--teal);background:none;border:1px solid var(--rule);border-radius:4px;padding:6px 12px;min-height:36px;cursor:pointer}
+.cp:focus-visible{outline:2px solid var(--teal)}
+pre{margin:0;padding:12px;font:12.5px/1.5 "JetBrains Mono",ui-monospace,monospace;white-space:pre}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;vertical-align:top;padding:10px 12px 10px 0;border-top:1px solid var(--rule)}th{font-size:13px;color:var(--mut);font-weight:500}
+.cmp{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;align-items:start}
+.figs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:0 28px}
+.fig{border-top:1px solid var(--rule);padding:12px 0}.fv{font:400 30px "Libre Caslon Text",serif;color:var(--teal)}.fl{font-weight:600}.fn{color:var(--mut);font-size:14px}
+details{border-top:1px solid var(--rule);padding:12px 0}summary{font-weight:600;cursor:pointer;min-height:28px}details p{margin:8px 0 0}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px}
+.dec li,.pf li{margin:8px 0}
+footer{border-top:1px solid var(--rule);margin-top:56px;padding:20px 0 40px;color:var(--mut);font-size:13px}
+@media(max-width:860px){.hero,.two{grid-template-columns:minmax(0,1fr)}.cmp{grid-template-columns:minmax(0,1fr)}.cmp figure{max-width:220px}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-top:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+<header><div class="in">
+<p class="small">eComms platform · architecture discussion · 23 Dec 2026</p>
+<h1>Email capture to case: the target design</h1>
+<div class="hero">
+<div>
+<p class="lead">Capture stores the raw journal report in WORM storage before it says yes to Microsoft. Kafka carries a pointer, not the email. One canonical event then fans out to search, surveillance and the lakehouse in parallel, and a daily reconciler proves nothing went missing.</p>
+<p>Three things change from the first sketch:</p>
+<ul><li>Archiving happens at capture, ahead of Kafka.</li><li>Indexing and surveillance are parallel consumers, not a chain.</li><li>Completeness is checked with control totals and dead letters, not assumed.</li></ul>
+<p>Every component in the first sketch stays. Below, one sample email is followed through all nine steps, with the payload at each one.</p>
+<p class="small">All names, domains, ids and hashes on this page are made-up sample data.</p>
+</div>
+<figure><svg viewBox="0 0 640 556" role="img" aria-label="Target email flow: Exchange Online journal reports go through an SMTP relay to a receiver that writes the raw report to WORM storage before acknowledging, then a pointer goes to Kafka; a transformer builds the canonical MongoDB document and publishes it, and indexing, surveillance and the lakehouse consume it in parallel; alerts flow to review and cases."><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hotfill"/></marker></defs><rect class="bx" x="20" y="16" width="330" height="44" rx="6"/><text class="bt" x="185.0" y="35.0" text-anchor="middle">1 · Exchange Online</text><text class="bs" x="185.0" y="51.0" text-anchor="middle">journal rule: every message, envelope report</text><line class="ln" x1="185" y1="60" x2="185" y2="78" marker-end="url(#a)"/><rect class="bx" x="20" y="80" width="330" height="44" rx="6"/><text class="bt" x="185.0" y="99.0" text-anchor="middle">2 · SMTP relay pair</text><text class="bs" x="185.0" y="115.0" text-anchor="middle">TLS in from Microsoft, disk queue</text><line class="ln" x1="185" y1="124" x2="185" y2="142" marker-end="url(#a)"/><rect class="bx hot" x="20" y="144" width="330" height="44" rx="6"/><text class="bt" x="185.0" y="163.0" text-anchor="middle">3 · SMTP receiver</text><text class="bs" x="185.0" y="179.0" text-anchor="middle">hash, write raw, ledger row, then 250 OK</text><rect class="bx hot" x="400" y="144" width="220" height="44" rx="6"/><text class="bt" x="510.0" y="163.0" text-anchor="middle">4 · WORM object store</text><text class="bs" x="510.0" y="179.0" text-anchor="middle">raw journal report + ledger</text><line class="ln hot" x1="350" y1="166" x2="398" y2="166" marker-end="url(#ah)"/><text class="lb" x="374" y="158" text-anchor="middle">first</text><line class="ln hot" x1="185" y1="188" x2="185" y2="206" marker-end="url(#ah)"/><rect class="bx hot" x="20" y="208" width="330" height="44" rx="6"/><text class="bt" x="185.0" y="227.0" text-anchor="middle">5 · Kafka raw.email</text><text class="bs" x="185.0" y="243.0" text-anchor="middle">1 KB pointer, key = Message-ID</text><line class="ln" x1="185" y1="252" x2="185" y2="270" marker-end="url(#a)"/><rect class="bx" x="20" y="272" width="330" height="44" rx="6"/><text class="bt" x="185.0" y="291.0" text-anchor="middle">6 · Transformer pool</text><text class="bs" x="185.0" y="307.0" text-anchor="middle">unwrap, parse, resolve people, dedupe</text><rect class="bx" x="400" y="272" width="220" height="44" rx="6"/><text class="bt" x="510.0" y="291.0" text-anchor="middle">7 · MongoDB</text><text class="bs" x="510.0" y="307.0" text-anchor="middle">one canonical document</text><line class="ln" x1="350" y1="294" x2="398" y2="294" marker-end="url(#a)"/><text class="lb" x="374" y="286" text-anchor="middle">upsert</text><path class="ln" d="M480,188 C480,230 420,262 352,280" fill="none" marker-end="url(#a)"/><text class="lb" x="488" y="238" text-anchor="start">reads raw by key</text><line class="ln" x1="185" y1="316" x2="185" y2="334" marker-end="url(#a)"/><rect class="bx hot" x="20" y="336" width="330" height="44" rx="6"/><text class="bt" x="185.0" y="355.0" text-anchor="middle">8 · Kafka canonical.events</text><text class="bs" x="185.0" y="371.0" text-anchor="middle">schema-checked, key = conversation</text><rect class="bx hot" x="20" y="418" width="186" height="48" rx="6"/><text class="bt" x="113.0" y="439.0" text-anchor="middle">9 · Indexer</text><text class="bs" x="113.0" y="455.0" text-anchor="middle">to Elasticsearch</text><path class="ln hot" d="M185,380 C185,398 113.0,398 113.0,416" fill="none" marker-end="url(#ah)"/><rect class="bx hot" x="227" y="418" width="186" height="48" rx="6"/><text class="bt" x="320.0" y="439.0" text-anchor="middle">10 · Surveillance</text><text class="bs" x="320.0" y="455.0" text-anchor="middle">alerts to Postgres</text><path class="ln hot" d="M185,380 C185,398 320.0,398 320.0,416" fill="none" marker-end="url(#ah)"/><rect class="bx hot" x="434" y="418" width="186" height="48" rx="6"/><text class="bt" x="527.0" y="439.0" text-anchor="middle">11 · Lakehouse writer</text><text class="bs" x="527.0" y="455.0" text-anchor="middle">to Delta tables</text><path class="ln hot" d="M185,380 C185,398 527.0,398 527.0,416" fill="none" marker-end="url(#ah)"/><text class="lb" x="360" y="362" text-anchor="start">fan-out to three consumer groups</text><line class="ln" x1="320" y1="466" x2="320" y2="494" marker-end="url(#a)"/><rect class="bx" x="227" y="496" width="186" height="48" rx="6"/><text class="bt" x="320.0" y="517.0" text-anchor="middle">12 · Review and cases</text><text class="bs" x="320.0" y="533.0" text-anchor="middle">disposition, case, hold</text><rect class="bx" x="20" y="496" width="186" height="48" rx="6" stroke-dasharray="5 4"/><text class="bt" x="113.0" y="517.0" text-anchor="middle">13 · Reconciler</text><text class="bs" x="113.0" y="533.0" text-anchor="middle">counts at every stage</text><rect class="bx" x="434" y="496" width="186" height="48" rx="6" stroke-dasharray="5 4"/><text class="bt" x="527.0" y="517.0" text-anchor="middle">14 · Dead letters</text><text class="bs" x="527.0" y="533.0" text-anchor="middle">per stage, replay from raw</text></svg><figcaption>Target data flow. Teal marks what moved or was added: landing before Kafka, the pointer topic, the canonical topic and its three independent consumers. Dashed boxes run across every stage.</figcaption></figure>
+</div></div></header>
+<nav><div class="in"><a href="#parts">Why each part</a><a href="#steps">One email, step by step</a><a href="#deploy">Deployment view</a><a href="#compare">Compared with the first sketch</a><a href="#sizing">Sizing</a><a href="#questions">Questions to expect</a><a href="#decisions">Open decisions</a></div></nav>
+<main>
+<h2 id="parts">Why each part is there</h2>
+<p>The numbers match the boxes in the flow above.</p>
+<ul class="comp"><li><span class="n">1</span><div><h3>Exchange Online journal rule</h3><p>One rule that covers every message, sending envelope journal reports to a capture address outside Exchange Online, plus an alternate journaling mailbox.</p><p class="why">The envelope is the only place where Bcc recipients and group members appear, so it is what makes the record complete. If capture stays unreachable, Exchange Online stops retrying and sends the report as a non-delivery report to the alternate mailbox, so that mailbox has to be captured too.</p></div></li><li><span class="n">2</span><div><h3>SMTP relay pair</h3><p>Two relays in the DMZ that accept only Microsoft&#x27;s sending addresses and the connector certificate, queue to disk and forward.</p><p class="why">Keeps the capture tier off the internet edge, and the disk queue absorbs a receiver outage for hours. The relays never open the message. If security allows a direct inbound connector, this tier can go, but two receivers then face Microsoft directly.</p></div></li><li><span class="n">3</span><div><h3>SMTP receiver</h3><p>Stateless nodes behind a load balancer. Each one hashes the report, writes it to WORM, appends the ledger row, and only then answers 250.</p><p class="why">Once Exchange Online gets a 250 it forgets the report. This is the only point where an email can be lost without anyone noticing, so nothing is acknowledged until it is stored immutably.</p></div></li><li><span class="n">4</span><div><h3>WORM object store and manifest ledger</h3><p>MinIO with Object Lock in compliance mode holds the untouched report. A Postgres ledger records every object, hash-chained, with a signed daily root.</p><p class="why">The raw object is the record of truth: everything downstream can be rebuilt from it. Keep one chain per receiver node and sign one daily root over all chain heads, because a single global chain makes every write in the bank wait for one lock.</p></div></li><li><span class="n">5</span><div><h3>Kafka raw.email</h3><p>A 1 KB pointer event per landed report, keyed by Message-ID, replicated three times.</p><p class="why">This is the claim-check pattern. Journal reports with attachments can run to tens of megabytes, Kafka is tuned for messages under 1 MB, and the raw bytes are already safe in WORM. Pointers keep the brokers small and replays cheap.</p></div></li><li><span class="n">6</span><div><h3>Transformer pool</h3><p>Reads the object, re-checks the hash, unwraps the envelope, parses MIME, extracts attachment text, resolves people and dedupes.</p><p class="why">All the interpretation lives in one versioned place. People are resolved with identity rows valid on the day the email was sent, so a trader who moved desks last month is still on the right desk for old mail. Heavy attachment extraction can run in its own pool so one 40 MB PDF doesn&#x27;t hold up a partition.</p></div></li><li><span class="n">7</span><div><h3>MongoDB</h3><p>One canonical document per message for the hot years, sharded on conversation and time. Large bodies and attachment text sit in a derived bucket and are referenced.</p><p class="why">Each channel has a different shape, and review reads whole conversations, which the shard key keeps cheap. MongoDB is rebuildable from WORM, so it never has to be the record of truth.</p></div></li><li><span class="n">8</span><div><h3>Kafka canonical.events</h3><p>The canonical event, validated against the registered schema and keyed by conversation_id.</p><p class="why">One contract for every consumer, ordering within a conversation, and each consumer reads at its own pace. Adding a new consumer later, such as a trade-correlation job, needs no change upstream.</p></div></li><li><span class="n">9</span><div><h3>Indexer to Elasticsearch</h3><p>Bulk writes through an alias with the document id set to comm_id, into time-based indexes.</p><p class="why">Replays overwrite instead of duplicating, and a new mapping is a rebuild plus an alias swap. OpenSearch works the same way by configuration.</p></div></li><li><span class="n">10</span><div><h3>Surveillance engine</h3><p>Versioned lexicon and behaviour rules on each canonical event, grouped into one alert per conversation per day, with an optional LLM second look.</p><p class="why">It reads the topic, not the index, so an Elasticsearch outage or a reindex never stops surveillance or fires every alert twice. Each hit stamps the rule id and rule version, which is what an auditor asks for.</p></div></li><li><span class="n">11</span><div><h3>Lakehouse writer</h3><p>Micro-batches canonical events into Delta tables on the object store.</p><p class="why">Cheap storage for older years, analytics and model training, without loading MongoDB or Elasticsearch.</p></div></li><li><span class="n">12</span><div><h3>Review, cases and legal hold</h3><p>A workflow service on Postgres: dispositions, cases, evidence, holds and an append-only audit log, with access checked by policy.</p><p class="why">These are transactional records with relationships, which is what a relational store is for. A hold sets Object Lock legal hold on the raw object, so retention can never expire evidence.</p></div></li><li><span class="n">13</span><div><h3>Reconciler</h3><p>Each day it compares Microsoft&#x27;s message trace count with reports received, ledger rows, MongoDB documents, index documents and messages evaluated.</p><p class="why">Regulators ask you to prove completeness, not just claim it. Any difference opens a gap incident with the missing Message-IDs.</p></div></li><li><span class="n">14</span><div><h3>Dead letters and replay</h3><p>A dead-letter topic per stage. Replay re-reads the raw object by ingestion id.</p><p class="why">A parser bug becomes a fix and a replay, never a hand edit of derived data.</p></div></li></ul>
+
+<h2 id="steps">One email, step by step</h2>
+<p>Priya Rao on the Rates desk emails an external client, copies the desk group and blind-copies a salesperson. Watch how the same message changes shape: MIME, then a pointer, then a document, then a search record, then an alert and a case.</p>
+<section class="stage" id="s1">
+<div class="sn">1</div>
+<div class="sb"><h3>Priya sends an email, Exchange Online journals it</h3><p>Exchange Online keeps the original and, because a journal rule covers every message, builds a journal report: a new email from the Microsoft Exchange system account whose text part is the envelope (who it really went to, including Bcc and the members of any group) and whose attachment is the untouched original.</p><p class="chg">The message is wrapped. The envelope, not the headers, is the true recipient list.</p>
+<div class="code"><div class="ch"><span>Journal report, MIME (format simplified)</span><button type="button" class="cp">Copy</button></div><pre><code>From: Microsoft Exchange &lt;journal-sender@northbank.example&gt;
+To: journal@capture.northbank.example
+Subject: Gilt switch this afternoon
+X-MS-Journal-Report:
+Content-Type: multipart/mixed; boundary=&quot;jr-01&quot;
+
+--jr-01
+Content-Type: text/plain
+
+Sender: priya.rao@northbank.example
+Subject: Gilt switch this afternoon
+Message-Id: &lt;PR4P123MB0042.7c1e@mail.northbank.example&gt;
+To: tom.hale@harbourcap.example
+Cc: sam.lee@northbank.example, Expanded: rates-desk@northbank.example
+Cc: neha.iyer@northbank.example, Expanded: rates-desk@northbank.example
+Bcc: arjun.mehta@northbank.example
+
+--jr-01
+Content-Type: message/rfc822
+
+From: Priya Rao &lt;priya.rao@northbank.example&gt;
+To: Tom Hale &lt;tom.hale@harbourcap.example&gt;
+Cc: rates-desk@northbank.example
+Date: Wed, 23 Dec 2026 10:12:31 +0000
+Message-ID: &lt;PR4P123MB0042.7c1e@mail.northbank.example&gt;
+Subject: Gilt switch this afternoon
+Content-Type: multipart/mixed
+
+Tom, happy to work the 10y switch for you before the close.
+Let&#x27;s keep this off email though, text me on WhatsApp and
+I&#x27;ll confirm levels there. Priya
+[attachment: levels.xlsx, 18,412 bytes]
+--jr-01--</code></pre></div></div>
+</section><section class="stage" id="s2">
+<div class="sn">2</div>
+<div class="sb"><h3>The relay passes it into the bank</h3><p>Exchange Online delivers to the journal address over an outbound connector with TLS. The relay pair in the DMZ only accepts Microsoft&#x27;s sending IPs and the connector&#x27;s certificate, queues to disk, and forwards to the capture receivers. It does not open or change the message.</p><p class="chg">Nothing changes except one added Received header.</p>
+<div class="code"><div class="ch"><span>SMTP conversation, relay to receiver</span><button type="button" class="cp">Copy</button></div><pre><code>S: 220 rcv-02.capture.northbank.example ESMTP
+C: EHLO relay-01.dmz.northbank.example
+C: STARTTLS ... (TLS 1.2+, mutual certificates)
+C: MAIL FROM:&lt;journal-sender@northbank.example&gt; SIZE=48213
+C: RCPT TO:&lt;journal@capture.northbank.example&gt;
+C: DATA
+C: Received: from mail-eu.outbound.protection.example by relay-01 ...
+C: (the 48,213 bytes above)
+C: .
+   receiver: sha256, write to WORM, append ledger row, commit
+S: 250 2.0.0 Landed 04541438-602e-4750-9d80-9024eaeb7746</code></pre></div></div>
+</section><section class="stage" id="s3">
+<div class="sn">3</div>
+<div class="sb"><h3>The receiver lands the raw report before saying yes</h3><p>This is the most important step in the design. The receiver hashes the bytes, writes them to the WORM bucket with Object Lock in compliance mode and the retention that the sender&#x27;s legal entity needs, appends a row to the manifest ledger, and only then answers 250. If any of that fails it answers 451, and Exchange Online keeps the report and tries again.</p><p class="chg">The bytes are now the record of truth: one immutable object, one ledger row, one hash.</p>
+<div class="code"><div class="ch"><span>WORM object and manifest ledger row</span><button type="button" class="cp">Copy</button></div><pre><code>PUT s3://ecomms-worm/email/2026/12/23/d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde.eml
+  x-amz-object-lock-mode: COMPLIANCE
+  x-amz-object-lock-retain-until-date: 2033-12-23T00:00:00Z
+  x-amz-checksum-sha256: (base64 of the same hash)
+  -&gt; versionId 3HL4kqtJlcpXroDTDmJ+rmSpXd3dIbrHY
+
+manifest (Postgres, append-only)
+  seq             48213907
+  chain_partition 2                       -- one chain per receiver node
+  ingestion_id    04541438-602e-4750-9d80-9024eaeb7746
+  channel         EMAIL
+  source_key      &lt;PR4P123MB0042.7c1e@mail.northbank.example&gt;
+  source_file     smtp:rcv-02/2026-12-23T10:12:33.904Z
+  object_key      email/2026/12/23/d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde.eml
+  version_id      3HL4kqtJlcpXroDTDmJ+rmSpXd3dIbrHY
+  sha256          d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
+  size_bytes      48213
+  item_count      1
+  biz_date        2026-12-23
+  retention_class UK_MIFID_7Y
+  retain_until    2033-12-23 00:00:00+00
+  prev_chain      84fd9bac333ad79154348296204fa7f8c537a96e08983e5f73b3f5aca8e8edf7
+  chain_hash      9414886b1ebf025db067a4cbd13a0903fbd9733a5372bba1b58bd72c1699b798</code></pre></div></div>
+</section><section class="stage" id="s4">
+<div class="sn">4</div>
+<div class="sb"><h3>Kafka gets a pointer, not the email</h3><p>After the 250, the receiver publishes a small event to raw.email, keyed by Message-ID so every copy of one message lands on one partition. Big attachments never go through Kafka. If the publish fails, a sweeper republishes any ledger row with no event, so nothing is lost between the two writes.</p><p class="chg">48 KB of MIME becomes a 1 KB claim check.</p>
+<div class="code"><div class="ch"><span>raw.email event (key = Message-ID)</span><button type="button" class="cp">Copy</button></div><pre><code>{
+  &quot;ingestion_id&quot;: &quot;04541438-602e-4750-9d80-9024eaeb7746&quot;,
+  &quot;channel&quot;: &quot;EMAIL&quot;,
+  &quot;object_key&quot;: &quot;email/2026/12/23/d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde.eml&quot;,
+  &quot;version_id&quot;: &quot;3HL4kqtJlcpXroDTDmJ+rmSpXd3dIbrHY&quot;,
+  &quot;sha256&quot;: &quot;d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde&quot;,
+  &quot;source_key&quot;: &quot;&lt;PR4P123MB0042.7c1e@mail.northbank.example&gt;&quot;,
+  &quot;source_file&quot;: &quot;smtp:rcv-02/2026-12-23T10:12:33.904Z&quot;,
+  &quot;biz_date&quot;: &quot;2026-12-23&quot;,
+  &quot;item_count&quot;: 1,
+  &quot;retention_class&quot;: &quot;UK_MIFID_7Y&quot;,
+  &quot;captured_at&quot;: &quot;2026-12-23T10:12:33.904Z&quot;,
+  &quot;landed_at&quot;: &quot;2026-12-23T10:12:33.981Z&quot;
+}</code></pre></div></div>
+</section><section class="stage" id="s5">
+<div class="sn">5</div>
+<div class="sb"><h3>The transformer turns the report into one canonical document</h3><p>A transformer reads the object by key, re-checks the hash, unwraps the journal envelope, parses the inner MIME, extracts attachment text, and resolves every address to a person using identity rows valid on the day the email was sent. It dedupes on Message-ID plus the hash of the inner message, so a second journal report for the same email adds its ingestion id instead of a second document. Bodies over 4 KB and attachment text go to the derived bucket.</p><p class="chg">Bytes become a structured, enriched document: people, desks, legal entity, external flag, pointer back to the original.</p>
+<div class="code"><div class="ch"><span>MongoDB ecomms.comm_event</span><button type="button" class="cp">Copy</button></div><pre><code>{
+  &quot;_id&quot;: &quot;5424626b932a2ff9d191f0982447a979&quot;,
+  &quot;channel&quot;: &quot;EMAIL&quot;,
+  &quot;event_type&quot;: &quot;MESSAGE&quot;,
+  &quot;source_message_id&quot;: &quot;&lt;PR4P123MB0042.7c1e@mail.northbank.example&gt;&quot;,
+  &quot;conversation_id&quot;: &quot;email:PR4P123MB0042.7c1e@mail.northbank.example&quot;,
+  &quot;sent_at_utc&quot;: ISODate(&quot;2026-12-23T10:12:31Z&quot;),
+  &quot;subject_or_room&quot;: &quot;Gilt switch this afternoon&quot;,
+  &quot;body_text&quot;: &quot;Tom, happy to work the 10y switch for you before the close. Let&#x27;s keep this off email though, text me on WhatsApp and I&#x27;ll confirm levels there. Priya&quot;,
+  &quot;sender_ref&quot;: {&quot;email&quot;: &quot;priya.rao@northbank.example&quot;, &quot;employee_id&quot;: &quot;E10234&quot;,
+                 &quot;display_name&quot;: &quot;Priya Rao&quot;, &quot;desk&quot;: &quot;Rates&quot;, &quot;legal_entity&quot;: &quot;NB-UK&quot;,
+                 &quot;barrier_side&quot;: &quot;PUBLIC&quot;, &quot;is_internal&quot;: true, &quot;match_confidence&quot;: 1.0},
+  &quot;recipient_refs&quot;: [
+    {&quot;email&quot;: &quot;tom.hale@harbourcap.example&quot;, &quot;role&quot;: &quot;TO&quot;, &quot;employee_id&quot;: null,
+     &quot;is_internal&quot;: false, &quot;match_confidence&quot;: 0.0},
+    {&quot;email&quot;: &quot;sam.lee@northbank.example&quot;, &quot;role&quot;: &quot;CC&quot;, &quot;via_group&quot;: &quot;rates-desk@northbank.example&quot;,
+     &quot;employee_id&quot;: &quot;E10877&quot;, &quot;desk&quot;: &quot;Rates&quot;, &quot;is_internal&quot;: true, &quot;match_confidence&quot;: 1.0},
+    {&quot;email&quot;: &quot;neha.iyer@northbank.example&quot;, &quot;role&quot;: &quot;CC&quot;, &quot;via_group&quot;: &quot;rates-desk@northbank.example&quot;,
+     &quot;employee_id&quot;: &quot;E11002&quot;, &quot;desk&quot;: &quot;Rates&quot;, &quot;is_internal&quot;: true, &quot;match_confidence&quot;: 1.0},
+    {&quot;email&quot;: &quot;arjun.mehta@northbank.example&quot;, &quot;role&quot;: &quot;BCC&quot;,
+     &quot;employee_id&quot;: &quot;E10456&quot;, &quot;desk&quot;: &quot;Sales&quot;, &quot;is_internal&quot;: true, &quot;match_confidence&quot;: 1.0}
+  ],
+  &quot;participants&quot;: [&quot;E10234&quot;, &quot;E10456&quot;, &quot;E10877&quot;, &quot;E11002&quot;],
+  &quot;desks&quot;: [&quot;Rates&quot;, &quot;Sales&quot;],
+  &quot;has_external&quot;: true,
+  &quot;legal_entity&quot;: &quot;NB-UK&quot;,
+  &quot;attachments&quot;: [{&quot;file_name&quot;: &quot;levels.xlsx&quot;, &quot;size_bytes&quot;: 18412, &quot;sha256&quot;: &quot;f745a15153c4dacf0ea4bbf57265e73283941f8335939b33c693975315cf5916&quot;,
+                   &quot;text_ref&quot;: &quot;s3://ecomms-derived/attachments/5424626b932a2ff9d191f0982447a979_f745a15153c4.txt&quot;}],
+  &quot;record_uri&quot;: &quot;s3://ecomms-worm/email/2026/12/23/d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde.eml?versionId=3HL4kqtJlcpXroDTDmJ+rmSpXd3dIbrHY&quot;,
+  &quot;sha256&quot;: &quot;d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde&quot;,
+  &quot;content_sha256&quot;: &quot;33bf6fbd7cd8379785a21e233d8e09f824e7bab459168a96312c1c882c1d7e1f&quot;,
+  &quot;ingestion_ids&quot;: [&quot;04541438-602e-4750-9d80-9024eaeb7746&quot;],
+  &quot;version&quot;: 1, &quot;supersedes_id&quot;: null,
+  &quot;retention_class&quot;: &quot;UK_MIFID_7Y&quot;,
+  &quot;retention_until&quot;: ISODate(&quot;2033-12-23T00:00:00Z&quot;),
+  &quot;parser_version&quot;: &quot;email-2.1.0&quot;,
+  &quot;ingested_at&quot;: ISODate(&quot;2026-12-23T10:12:34.420Z&quot;)
+}</code></pre></div></div>
+</section><section class="stage" id="s6">
+<div class="sn">6</div>
+<div class="sb"><h3>The canonical event fans out</h3><p>The transformer publishes the same document (without offloaded text) to canonical.events, validated against the registered schema and keyed by conversation_id, so every message in a conversation stays in order on one partition. It commits its raw.email offset only after both writes, so a crash means a replay, and every consumer is idempotent on comm_id.</p><p class="chg">One event, read independently by the indexer, surveillance and the lakehouse writer.</p>
+<div class="code"><div class="ch"><span>canonical.events record</span><button type="button" class="cp">Copy</button></div><pre><code>key:     email:PR4P123MB0042.7c1e@mail.northbank.example
+headers: schema-id=17 (CommunicationEvent v1.1), parser=email-2.1.0
+value:   { &quot;comm_id&quot;: &quot;5424626b932a2ff9d191f0982447a979&quot;, &quot;channel&quot;: &quot;EMAIL&quot;, &quot;event_type&quot;: &quot;MESSAGE&quot;,
+           &quot;sent_at_utc&quot;: &quot;2026-12-23T10:12:31Z&quot;, &quot;participants&quot;: [...], &quot;desks&quot;: [&quot;Rates&quot;,&quot;Sales&quot;],
+           &quot;has_external&quot;: true, &quot;body_text&quot;: &quot;...&quot;, &quot;attachments&quot;: [{&quot;file_name&quot;: &quot;levels.xlsx&quot;,
+           &quot;extracted_text&quot;: &quot;10y gilt 4.12 / 4.10 ...&quot;}], &quot;record_uri&quot;: &quot;...&quot;, &quot;sha256&quot;: &quot;...&quot; }
+
+consumer groups and their lag (sample)
+  indexer        lag 120   -&gt; Elasticsearch
+  surveillance   lag 40    -&gt; Postgres alert, alert_hit
+  lakehouse      lag 9,800 -&gt; Delta, micro-batches every 10 s</code></pre></div></div>
+</section><section class="stage" id="s7">
+<div class="sn">7</div>
+<div class="sb"><h3>The indexer makes it searchable</h3><p>The indexer bulk-writes a flattened search document through an alias, with the document id set to comm_id so a replay overwrites instead of duplicating. The index can always be rebuilt from MongoDB or, in the worst case, from the raw objects, so it is never the record of truth.</p><p class="chg">The document is flattened for search: names as text, ids as keywords, attachment text inline.</p>
+<div class="code"><div class="ch"><span>Elasticsearch, index alias comms (PUT comms/_doc/5424626b932a2ff9d191f0982447a979)</span><button type="button" class="cp">Copy</button></div><pre><code>{
+  &quot;comm_id&quot;: &quot;5424626b932a2ff9d191f0982447a979&quot;,
+  &quot;channel&quot;: &quot;EMAIL&quot;,
+  &quot;event_type&quot;: &quot;MESSAGE&quot;,
+  &quot;conversation_id&quot;: &quot;email:PR4P123MB0042.7c1e@mail.northbank.example&quot;,
+  &quot;sent_at&quot;: &quot;2026-12-23T10:12:31Z&quot;,
+  &quot;sender&quot;: &quot;Priya Rao&quot;,
+  &quot;sender_id&quot;: &quot;E10234&quot;,
+  &quot;participants&quot;: [&quot;E10234&quot;, &quot;E10456&quot;, &quot;E10877&quot;, &quot;E11002&quot;],
+  &quot;participant_names&quot;: [&quot;Arjun Mehta&quot;, &quot;Neha Iyer&quot;, &quot;Priya Rao&quot;, &quot;Sam Lee&quot;, &quot;tom.hale@harbourcap.example&quot;],
+  &quot;desks&quot;: [&quot;Rates&quot;, &quot;Sales&quot;],
+  &quot;legal_entity&quot;: &quot;NB-UK&quot;,
+  &quot;subject&quot;: &quot;Gilt switch this afternoon&quot;,
+  &quot;body&quot;: &quot;Tom, happy to work the 10y switch for you before the close. Let&#x27;s keep this off email ...&quot;,
+  &quot;attachments&quot;: &quot;levels.xlsx 10y gilt 4.12 / 4.10 ...&quot;,
+  &quot;has_external&quot;: true,
+  &quot;version&quot;: 1,
+  &quot;record_uri&quot;: &quot;s3://ecomms-worm/email/2026/12/23/d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde.eml?versionId=3HL4kqtJlcpXroDTDmJ+rmSpXd3dIbrHY&quot;,
+  &quot;sha256&quot;: &quot;d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde&quot;
+}</code></pre></div></div>
+</section><section class="stage" id="s8">
+<div class="sn">8</div>
+<div class="sb"><h3>Surveillance raises an alert</h3><p>Surveillance reads the same canonical event, not the index. The lexicon (version lex-2026.12.1) finds two hits. Alerts group by conversation and day, so later messages in the same thread add hits to this alert instead of opening new ones. Every hit stamps the rule id and rule version, so you can show a regulator which rule fired and why.</p><p class="chg">The message becomes an alert row and two alert_hit rows that point back to it by comm_id.</p>
+<div class="code"><div class="ch"><span>Postgres alert and alert_hit</span><button type="button" class="cp">Copy</button></div><pre><code>alert
+  alert_id          90417
+  window_key        email:PR4P123MB0042.7c1e@mail.northbank.example|2026-12-23
+  channel           EMAIL
+  window_date       2026-12-23
+  status            NEW
+  score             48.0      -- max(3 x 20 x 0.7) + 6 for a second category
+  categories        {OFF_CHANNEL,SECRECY}
+  desks             {Rates,Sales}
+  subject_ids       {E10234,E10456,E10877,E11002}
+  legal_entity      NB-UK
+  source            RULES
+  rule_set_version  lex-2026.12.1
+
+alert_hit
+  alert_id  comm_id                           rule_id  category     severity  matched
+  90417     5424626b932a2ff9d191f0982447a979  SEC-001  SECRECY      3         keep this off email
+  90417     5424626b932a2ff9d191f0982447a979  OFF-001  OFF_CHANNEL  3         text me</code></pre></div></div>
+</section><section class="stage" id="s9">
+<div class="sn">9</div>
+<div class="sb"><h3>A reviewer decides, and the case keeps the evidence</h3><p>The reviewer opens the alert, which shows the message from MongoDB, the original on request from WORM, and the hits. They escalate. The case pins the message as evidence with its hash, and a legal hold sets Object Lock legal hold on the raw object, so retention cannot expire it while the case is open. Every view, decision and export goes to the append-only audit log.</p><p class="chg">The alert becomes a decision, a case, evidence and a hold, each traceable to the original bytes.</p>
+<div class="code"><div class="ch"><span>Postgres disposition, case, evidence, legal_hold</span><button type="button" class="cp">Copy</button></div><pre><code>disposition
+  disposition_id 55120  alert_id 90417  decided_by r.kapoor  decision ESCALATE
+  reason_code OFF_CHANNEL_REQUEST
+  note &quot;Asks client to move to WhatsApp before the close. Check for trades in 10y gilt.&quot;
+  decided_at 2026-12-23 11:02:18+00
+
+&quot;case&quot;
+  case_id 3312  title &quot;Off-channel request, Rates, 23 Dec&quot;  status OPEN
+  owner m.fernandes  sla_due 2027-01-06 17:00+00
+case_alert   (3312, 90417)
+evidence     (3312, 5424626b932a2ff9d191f0982447a979, r.kapoor, sha256 d7439bee24773bcb..., record_uri s3://ecomms-worm/...)
+legal_hold   hold_id 801  case_id 3312  custodians {E10234}  2026-12-01 to 2026-12-31  ACTIVE
+hold_object  (801, email/2026/12/23/d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde.eml, 3HL4kqtJlcpXroDTDmJ+rmSpXd3dIbrHY)   -&gt; S3 PutObjectLegalHold ON
+
+audit_log    VIEW alert 90417 / DECIDE ESCALATE / CREATE case 3312 / HOLD 801   (hash-chained)</code></pre></div></div>
+</section>
+
+<h2 id="deploy">Deployment view</h2>
+<figure><svg viewBox="0 0 1200 600" role="img" aria-label="Deployment view: Microsoft 365 sends journal reports over SMTP to a relay pair in the DMZ, then to stateless SMTP receivers that write raw reports to MinIO WORM storage and Postgres ledger before acknowledging, and publish pointer events to Kafka. Transformers write MongoDB and publish canonical events, which the lakehouse writer, indexer and surveillance engine consume in parallel into Delta, Elasticsearch and Postgres. A reconciler compares message trace counts with every stage."><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hotfill"/></marker></defs><rect class="zone" x="10" y="34" width="180" height="560" rx="8"/><text class="zt" x="22" y="56">Microsoft 365</text><rect class="zone" x="200" y="34" width="170" height="560" rx="8"/><text class="zt" x="212" y="56">DMZ</text><rect class="zone" x="380" y="34" width="180" height="560" rx="8"/><text class="zt" x="392" y="56">Capture</text><rect class="zone" x="580" y="34" width="180" height="560" rx="8"/><text class="zt" x="592" y="56">Streaming</text><rect class="zone" x="790" y="34" width="190" height="560" rx="8"/><text class="zt" x="802" y="56">Processing</text><rect class="zone" x="1000" y="34" width="190" height="560" rx="8"/><text class="zt" x="1012" y="56">Stores</text><rect class="bx" x="20" y="100" width="160" height="50" rx="6"/><text class="bt" x="100.0" y="122.0" text-anchor="middle">Exchange Online</text><text class="bs" x="100.0" y="138.0" text-anchor="middle">journal rule</text><rect class="bx" x="20" y="200" width="160" height="50" rx="6"/><text class="bt" x="100.0" y="222.0" text-anchor="middle">Alternate journal</text><text class="bs" x="100.0" y="238.0" text-anchor="middle">mailbox (NDRs)</text><rect class="bx" x="20" y="500" width="160" height="50" rx="6"/><text class="bt" x="100.0" y="522.0" text-anchor="middle">Message trace</text><text class="bs" x="100.0" y="538.0" text-anchor="middle">expected counts</text><rect class="bx" x="210" y="100" width="150" height="50" rx="6"/><text class="bt" x="285.0" y="122.0" text-anchor="middle">SMTP relay pair</text><text class="bs" x="285.0" y="138.0" text-anchor="middle">TLS, IP allow-list</text><rect class="bx hot" x="390" y="100" width="160" height="50" rx="6"/><text class="bt" x="470.0" y="122.0" text-anchor="middle">SMTP receivers</text><text class="bs" x="470.0" y="138.0" text-anchor="middle">N stateless nodes</text><rect class="bx" x="390" y="200" width="160" height="50" rx="6"/><text class="bt" x="470.0" y="222.0" text-anchor="middle">NDR poller</text><text class="bs" x="470.0" y="238.0" text-anchor="middle">reads alternate box</text><rect class="bx hot" x="590" y="100" width="160" height="50" rx="6"/><text class="bt" x="670.0" y="122.0" text-anchor="middle">raw.email</text><text class="bs" x="670.0" y="138.0" text-anchor="middle">pointer events</text><rect class="bx hot" x="590" y="360" width="160" height="50" rx="6"/><text class="bt" x="670.0" y="382.0" text-anchor="middle">canonical.events</text><text class="bs" x="670.0" y="398.0" text-anchor="middle">+ schema registry</text><rect class="bx" x="590" y="440" width="160" height="50" rx="6" stroke-dasharray="5 4"/><text class="bt" x="670.0" y="462.0" text-anchor="middle">dlq topics</text><text class="bs" x="670.0" y="478.0" text-anchor="middle">one per stage</text><rect class="bx" x="800" y="175" width="170" height="50" rx="6"/><text class="bt" x="885.0" y="204.0" text-anchor="middle">Transformer pool</text><rect class="bx" x="800" y="290" width="170" height="50" rx="6"/><text class="bt" x="885.0" y="319.0" text-anchor="middle">Lakehouse writer</text><rect class="bx" x="800" y="360" width="170" height="50" rx="6"/><text class="bt" x="885.0" y="389.0" text-anchor="middle">Indexer</text><rect class="bx hot" x="800" y="430" width="170" height="50" rx="6"/><text class="bt" x="885.0" y="452.0" text-anchor="middle">Surveillance</text><text class="bs" x="885.0" y="468.0" text-anchor="middle">rules, LLM assist</text><rect class="bx" x="800" y="500" width="170" height="50" rx="6" stroke-dasharray="5 4"/><text class="bt" x="885.0" y="522.0" text-anchor="middle">Reconciler</text><text class="bs" x="885.0" y="538.0" text-anchor="middle">daily control totals</text><rect class="bx hot" x="1010" y="100" width="170" height="50" rx="6"/><text class="bt" x="1095.0" y="122.0" text-anchor="middle">MinIO WORM</text><text class="bs" x="1095.0" y="138.0" text-anchor="middle">Object Lock, raw</text><rect class="bx" x="1010" y="175" width="170" height="50" rx="6"/><text class="bt" x="1095.0" y="197.0" text-anchor="middle">MongoDB</text><text class="bs" x="1095.0" y="213.0" text-anchor="middle">canonical, hot years</text><rect class="bx" x="1010" y="290" width="170" height="50" rx="6"/><text class="bt" x="1095.0" y="312.0" text-anchor="middle">Delta tables</text><text class="bs" x="1095.0" y="328.0" text-anchor="middle">older years</text><rect class="bx" x="1010" y="360" width="170" height="50" rx="6"/><text class="bt" x="1095.0" y="382.0" text-anchor="middle">Elasticsearch</text><text class="bs" x="1095.0" y="398.0" text-anchor="middle">search index</text><rect class="bx" x="1010" y="430" width="170" height="50" rx="6"/><text class="bt" x="1095.0" y="452.0" text-anchor="middle">Postgres</text><text class="bs" x="1095.0" y="468.0" text-anchor="middle">ledger, alerts, cases</text><rect class="bx" x="1010" y="520" width="170" height="50" rx="6"/><text class="bt" x="1095.0" y="542.0" text-anchor="middle">Review UI</text><text class="bs" x="1095.0" y="558.0" text-anchor="middle">alerts, cases, export</text><line class="ln" x1="180" y1="125" x2="208" y2="125" marker-end="url(#a)"/><text class="lb" x="194" y="92" text-anchor="middle">SMTP</text><line class="ln" x1="360" y1="125" x2="388" y2="125" marker-end="url(#a)"/><line class="ln" x1="180" y1="225" x2="388" y2="225" marker-end="url(#a)"/><text class="lb" x="284" y="217" text-anchor="middle">Graph read</text><line class="ln" x1="470" y1="200" x2="470" y2="152" marker-end="url(#a)"/><line class="ln hot" x1="550" y1="125" x2="588" y2="125" marker-end="url(#ah)"/><text class="lb" x="569" y="117" text-anchor="middle">2</text><path class="ln hot" d="M470,100 C470,66 1095,66 1095,98" fill="none" marker-end="url(#ah)"/><text class="lb" x="782" y="90" text-anchor="middle">1 · write raw and ledger row, then 250 OK</text><path class="ln" d="M750,125 C780,125 770,200 798,200" fill="none" marker-end="url(#a)"/><line class="ln" x1="970" y1="200" x2="1008" y2="200" marker-end="url(#a)"/><text class="lb" x="989" y="192" text-anchor="middle">upsert</text><path class="ln" d="M1010,140 C990,160 990,175 972,185" fill="none" marker-end="url(#a)"/><path class="ln" d="M800,215 C700,230 670,300 670,358" fill="none" marker-end="url(#a)"/><text class="lb" x="700" y="290" text-anchor="start">publish</text><path class="ln hot" d="M750,385 C775,385 775,315 798,315" fill="none" marker-end="url(#ah)"/><path class="ln hot" d="M750,385 C775,385 775,385 798,385" fill="none" marker-end="url(#ah)"/><path class="ln hot" d="M750,385 C775,385 775,455 798,455" fill="none" marker-end="url(#ah)"/><line class="ln" x1="970" y1="315" x2="1008" y2="315" marker-end="url(#a)"/><line class="ln" x1="970" y1="385" x2="1008" y2="385" marker-end="url(#a)"/><line class="ln" x1="970" y1="455" x2="1008" y2="455" marker-end="url(#a)"/><line class="ln" x1="1095" y1="518" x2="1095" y2="482" marker-end="url(#a)"/><line class="ln" x1="180" y1="525" x2="798" y2="525" marker-end="url(#a)" stroke-dasharray="4 4"/><text class="lb" x="490" y="517" text-anchor="middle">expected counts</text></svg><figcaption>Where each part runs. Teal marks the path every email must take before it is safe and the fan-out after it. The review UI also reads Elasticsearch for search, MongoDB for the message and WORM for the original, and the reconciler reads counts from every store. People and identity data come from the HR feed into Postgres, with valid-from and valid-to dates.</figcaption></figure>
+
+<h2 id="compare">Compared with the first sketch</h2>
+<div class="cmp">
+<figure><svg viewBox="0 0 240 460" role="img" aria-label="The first sketch: one chain from Exchange Online through Kafka, archiver, transformer, indexer and surveillance to alert disposition."><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hotfill"/></marker></defs><rect class="bx" x="10" y="10" width="220" height="38" rx="6"/><text class="bt" x="120.0" y="33.0" text-anchor="middle">Exchange Online</text><rect class="bx" x="10" y="60" width="220" height="38" rx="6"/><text class="bt" x="120.0" y="83.0" text-anchor="middle">SMTP relay</text><line class="ln" x1="120" y1="48" x2="120" y2="59" marker-end="url(#a)"/><rect class="bx" x="10" y="110" width="220" height="38" rx="6"/><text class="bt" x="120.0" y="133.0" text-anchor="middle">SMTP receiver</text><line class="ln" x1="120" y1="98" x2="120" y2="109" marker-end="url(#a)"/><rect class="bx" x="10" y="160" width="220" height="38" rx="6"/><text class="bt" x="120.0" y="176.0" text-anchor="middle">Kafka</text><text class="bs" x="120.0" y="192.0" text-anchor="middle">raw message</text><line class="ln" x1="120" y1="148" x2="120" y2="159" marker-end="url(#a)"/><rect class="bx" x="10" y="210" width="220" height="38" rx="6"/><text class="bt" x="120.0" y="226.0" text-anchor="middle">Archiver</text><text class="bs" x="120.0" y="242.0" text-anchor="middle">to S3</text><line class="ln" x1="120" y1="198" x2="120" y2="209" marker-end="url(#a)"/><rect class="bx" x="10" y="260" width="220" height="38" rx="6"/><text class="bt" x="120.0" y="276.0" text-anchor="middle">Transformer</text><text class="bs" x="120.0" y="292.0" text-anchor="middle">to MongoDB</text><line class="ln" x1="120" y1="248" x2="120" y2="259" marker-end="url(#a)"/><rect class="bx" x="10" y="310" width="220" height="38" rx="6"/><text class="bt" x="120.0" y="326.0" text-anchor="middle">Indexer</text><text class="bs" x="120.0" y="342.0" text-anchor="middle">to Elasticsearch</text><line class="ln" x1="120" y1="298" x2="120" y2="309" marker-end="url(#a)"/><rect class="bx" x="10" y="360" width="220" height="38" rx="6"/><text class="bt" x="120.0" y="376.0" text-anchor="middle">Surveillance</text><text class="bs" x="120.0" y="392.0" text-anchor="middle">alerts to RDBMS</text><line class="ln" x1="120" y1="348" x2="120" y2="359" marker-end="url(#a)"/><rect class="bx" x="10" y="410" width="220" height="38" rx="6"/><text class="bt" x="120.0" y="433.0" text-anchor="middle">Alert disposition</text><line class="ln" x1="120" y1="398" x2="120" y2="409" marker-end="url(#a)"/></svg><figcaption>The first sketch: one chain.</figcaption></figure>
+<div class="scroll"><table class="stack"><thead><tr><th>Change</th><th>First sketch</th><th>Target design</th><th>Why it matters at 6 million a day</th></tr></thead><tbody><tr><td><b>Archive moves ahead of Kafka</b></td><td>Kafka then archiver</td><td>Receiver writes WORM and ledger, then 250, then a pointer to Kafka</td><td>Nothing is acknowledged to Microsoft until it is immutable. About 450 GB a day of raw MIME stays out of Kafka, which would otherwise need roughly 1.35 TB a day of broker disk at three replicas.</td></tr><tr><td><b>Search and surveillance run side by side</b></td><td>Indexer, then surveillance</td><td>Both read canonical.events, plus the lakehouse writer</td><td>At peak load a slow index or a reindex no longer delays alerts, and each consumer scales and fails on its own.</td></tr><tr><td><b>The transformer owns the hard parts</b></td><td>Transformer outputs to MongoDB</td><td>Unwraps the envelope, resolves people as of the sent date, dedupes, then publishes</td><td>Bcc and group members come from the envelope, and one email journaled twice stays one document.</td></tr><tr><td><b>Completeness is checked, not assumed</b></td><td>Not in the flow</td><td>Alternate journaling mailbox, control totals and a daily reconciler</td><td>At 6 million a day, a 0.01% loss is 600 emails a day that nobody would notice without counts.</td></tr><tr><td><b>Failures have somewhere to go</b></td><td>Not in the flow</td><td>Dead letters per stage, replay from raw</td><td>Bad items don&#x27;t block a partition, and a fix is a replay.</td></tr><tr><td><b>Disposition is a workflow, not a stage</b></td><td>Last step of the chain</td><td>Review service on Postgres with audit and holds</td><td>Decisions, cases and holds are long-lived records with their own access rules.</td></tr></tbody></table></div>
+</div>
+
+<h2 id="sizing">Sizing at 6 million emails a day</h2>
+<p>These are planning figures from stated assumptions, to be replaced with numbers from message trace and a load test.</p>
+<div class="figs"><div class="fig"><div class="fv">70 a second</div><div class="fl">Average rate</div><div class="fn">6 million spread over 24 hours</div></div><div class="fig"><div class="fv">700 a second</div><div class="fl">Peak to plan for</div><div class="fn">assumed 10 times the average at market open and close</div></div><div class="fig"><div class="fv">450 GB a day</div><div class="fl">Raw reports to WORM</div><div class="fn">at an assumed 75 KB average; about 165 TB a year before erasure coding</div></div><div class="fig"><div class="fv">6 GB a day</div><div class="fl">raw.email topic</div><div class="fn">1 KB pointers</div></div><div class="fig"><div class="fv">25 GB a day</div><div class="fl">canonical.events topic</div><div class="fn">about 4 KB per event, big bodies offloaded</div></div><div class="fig"><div class="fv">9 TB a year</div><div class="fl">MongoDB documents</div><div class="fn">before indexes and replicas</div></div><div class="fig"><div class="fv">64 per topic</div><div class="fl">Kafka partitions</div><div class="fn">lets 64 transformers work in parallel at 100 ms per message with headroom</div></div><div class="fig"><div class="fv">1.4 ms</div><div class="fl">Ledger write ceiling</div><div class="fn">the time each insert would get at peak on one global chain, hence one chain per node</div></div></div>
+
+<div class="two">
+<div><h2 id="questions">Questions colleagues are likely to raise</h2><details><summary>Why not put the raw email in Kafka and archive from there?</summary><p>Then the first durable copy of a regulated record is a Kafka log that is not WORM, the receiver still has to wait for Kafka before answering 250, and big reports break the message size limits. The cost of my design is one synchronous object write on the SMTP path, a few tens of milliseconds, which the relay queue hides.</p></details><details><summary>Two databases, MongoDB and Postgres, is one too many.</summary><p>They hold different things: documents at billions of rows that shard by conversation, and workflow records that need transactions and foreign keys. Postgres with JSONB for everything is a fair alternative at lower volume, and worth testing with a month of real load before committing.</p></details><details><summary>Can surveillance just run as Elasticsearch percolator queries?</summary><p>Yes, as the matching engine inside the surveillance consumer. Keep the trigger as canonical.events and the alerts in Postgres, so a reindex never re-fires alerts and the alert record doesn&#x27;t depend on the search cluster.</p></details><details><summary>Do we need exactly-once?</summary><p>No. Every stage is at-least-once with an idempotent key: source key plus hash in the ledger, comm_id in MongoDB and Elasticsearch, alert, comm_id and rule in alert_hit. That is simpler and safer than transactions across four stores.</p></details><details><summary>Why journaling and not the Graph API?</summary><p>Journaling pushes in near real time and carries the envelope with Bcc and group expansion. Graph needs polling per mailbox under throttling limits. Graph is still useful to backfill a gap the reconciler finds.</p></details><details><summary>What happens when the receivers are down?</summary><p>The relays queue to disk. If they are down too, Exchange Online retries for a while and then sends the report to the alternate journaling mailbox, which the NDR poller captures. The reconciler confirms the day is whole.</p></details></div>
+<div><h2 id="decisions">Open decisions, with my recommendation</h2><ul class="dec"><li><b>Relay tier:</b> Keep two relays in the DMZ unless security approves a direct inbound connector.</li><li><b>Ledger shape:</b> One hash chain per receiver node, one daily root over all chain heads, signed in the HSM.</li><li><b>Canonical store:</b> MongoDB, confirmed by a load test against Postgres JSONB with a month of volume.</li><li><b>Hot window:</b> How many years stay in MongoDB and Elasticsearch before Delta. Compliance and cost decide; two years is a common start.</li><li><b>Attachment extraction:</b> A separate pool with a size cut-off, and a decision on OCR for images and scanned PDFs.</li><li><b>Alert window:</b> Conversation plus calendar day as in the POC, or a rolling 24 hours for threads that cross midnight.</li><li><b>Retention at capture:</b> Classify from the sender&#x27;s legal entity at landing, longest class wins when several entities are involved, and confirm the table with compliance.</li></ul>
+<h3 style="margin-top:28px">Changes to make in the POC to match</h3><ul class="pf"><li>Identity resolution in the POC uses identity rows valid today. It should use the email&#x27;s sent date.</li><li>The POC&#x27;s comm_id hashes the whole journal report, so two reports of one email would become two documents. Hash the inner message instead and merge the ingestion ids.</li><li>The POC ledger is one global chain under one lock. Split it per receiver node before load testing.</li></ul></div>
+</div>
+</main>
+<footer><div class="in" style="max-width:1240px;margin:0 auto;padding:0 20px">Built from the eComms POC schema (CommunicationEvent v1.1, Postgres workflow tables, MongoDB canonical store). Sample data only.</div></footer>
+<script>{
+for(const b of document.querySelectorAll('.cp'))b.addEventListener('click',async()=>{const t=b.closest('.code').querySelector('code').textContent;try{await navigator.clipboard.writeText(t);b.textContent='Copied'}catch(e){b.textContent='Select and copy'}setTimeout(()=>b.textContent='Copy',1600)});
+}</script>
+</body></html>
